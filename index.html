@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#308dec">
+<title>萌星飞车 · Star Kart</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath stroke='%23ff9500' stroke-linejoin='round' stroke-width='3' fill='%23ffdf00' d='M16 2L20 11L30 12L23 19L25 29L16 24L7 29L9 19L2 12L12 11Z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="game">
+  <div id="backdrop"></div>
+  <canvas id="world"></canvas>
+  <div id="toolbar">
+    <button class="round" id="sound" title="关闭声音" aria-label="关闭声音" data-icon="sound"></button>
+    <button class="round" id="full" title="全屏" aria-label="全屏" data-icon="full"></button>
+    <button class="round" id="pause" title="暂停" aria-label="暂停" data-icon="pause" hidden></button>
+  </div>
+  <section id="home" class="screen">
+    <h1><img src="assets/logo.png" draggable="false" alt="萌星飞车 STAR KART"><i></i><i></i><i></i></h1>
+    <div id="actions">
+      <button id="play" class="primary" data-icon="play">开始游戏</button>
+      <div class="secondary">
+        <button id="how" class="pearl" data-icon="pad">玩法说明</button>
+        <button id="records" class="pearl" data-icon="cup">比赛记录</button>
+      </div>
+    </div>
+  </section>
+  <section id="select" class="screen" hidden>
+    <button class="round" id="back" data-icon="back" aria-label="返回"></button>
+    <h2 id="selectTitle"></h2>
+    <div id="options"></div>
+    <button id="confirm" class="primary"></button>
+  </section>
+  <section id="hud" class="screen" hidden>
+    <canvas id="wind" width="960" height="540" aria-hidden="true"></canvas>
+    <div id="position"><b id="rank">3</b><em id="suffix">rd</em></div>
+    <div id="raceInfo"><strong id="lap"></strong><span id="timer">00:00.00</span></div>
+    <div id="stars" data-icon="star"><span>0</span><small>/ 5</small></div>
+    <canvas id="map" width="360" height="300"></canvas>
+    <button id="item" aria-label="使用道具"><span id="itemIcon"></span><small id="itemText">道具 E</small></button>
+    <div id="speedBox"><b id="speed">0</b> <i>km/h</i><div><div id="charge"></div></div></div>
+    <div id="notice"></div>
+    <div id="countdown"></div>
+    <div id="raceName"></div>
+    <div id="tips">↑ 加速　← → 转向　空格 漂移　E 道具　Esc 暂停</div>
+    <div id="touch">
+      <button data-key="ArrowLeft" data-icon="left" aria-label="左转"></button>
+      <button data-key="ArrowRight" data-icon="right" aria-label="右转"></button>
+      <button data-key="Space">漂移</button>
+      <button data-key="ArrowDown">刹车</button>
+    </div>
+  </section>
+  <div id="overlay" hidden>
+    <section id="dialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle">
+      <button class="round" id="close" data-icon="close" aria-label="关闭"></button>
+      <h2 id="dialogTitle"></h2>
+      <div id="dialogBody"></div>
+    </section>
+  </div>
+  <canvas id="confetti"></canvas>
+</main>
+<script src="assets/three.min.js"></script>
+<script src="models.js"></script>
+<script src="track.js"></script>
+<script src="audio.js"></script><script src="race.js"></script><script src="game.js"></script>
+</body>
+</html>
+
