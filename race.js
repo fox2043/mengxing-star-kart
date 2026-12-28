@@ -42,7 +42,7 @@ function padTexture(c,w,h){
     c.fillStyle='#fffaca';c.fill();
   }
 }
-function prototypes(disposables){
+function prototypes(disposables,track){
   function own(o){disposables.push(o);return o}
   const star=new T.Group(),box=new T.Group(),pad=new T.Group(),cone=new T.Group();
   const boxGeo=own(new T.BoxGeometry(1.48,1.48,1.48));
@@ -58,7 +58,59 @@ function prototypes(disposables){
     const part=new T.Mesh(geo,own(new T.MeshPhongMaterial({color:i%2?0xff4c14:0xfff5d4})));
     part.position.y=.37+.34*i;cone.add(part);
   }
-  return {box,cone,pad,star};
+  const rock=new T.Group();
+  if(track===4){
+    const core=new T.Mesh(own(new T.IcosahedronGeometry(.92,1)),own(new T.MeshBasicMaterial({color:0xff6916})));
+    rock.add(core);
+    const plate=own(new T.DodecahedronGeometry(.5)),basalt=own(new T.MeshPhongMaterial({color:0x51243a,flatShading:true}));
+    for(let i=0;i<22;i++){
+      const patch=new T.Mesh(plate,basalt);
+      patch.position.setFromSphericalCoords(.805,Math.acos(1-2*(i+.5)/22),i*2.4);
+      patch.lookAt(0,0,0);patch.scale.set(.84,.83,.56);
+      rock.add(patch);
+    }
+  }
+  return {box,cone,pad,star,rock};
+}
+
+// Same intervals drive the frozen surface, traction, and advance warnings.
+const frostPatches=[[119,-2.75],[307,2.75],[428,-2.75],[589,2.75],[760,2.75],[900,-2.75],[1001,2.75]];
+function layIce(race){
+  const map=makeBoard(256,512,(c,w,h)=>{
+    const gradient=c.createLinearGradient(0,0,w,h);
+    for(const stop of [0,.25,.5,.75,1]){
+      gradient.addColorStop(stop,stop*4%2?'#abffff':'#58c6fe');
+    }
+    c.fillStyle=gradient;c.fillRect(0,0,w,h);
+    c.lineWidth=5;c.strokeStyle='#eaffff';c.strokeRect(0,0,w,h);
+    for(let i=0;i<6;i++){
+      c.save();c.translate(64+128*(i%2),65+189*Math.floor(i/2));
+      c.beginPath();
+      for(let j=0;j<6;j++){
+        c.moveTo(0,0);c.lineTo(0,33);
+        c.moveTo(-10,27);c.lineTo(0,17);c.lineTo(10,27);
+        c.rotate(PI/3);
+      }
+      c.stroke();c.restore();
+    }
+  });
+  const mat=new T.MeshBasicMaterial({map,side:T.DoubleSide,transparent:true,opacity:.87,depthWrite:false});
+  race.disposables.push(map,mat);
+  for(const [d,x] of frostPatches){
+    const pos=[],uv=[],index=[];
+    for(let i=0;i<=48;i++){
+      const row=race.course.at(d+i);
+      for(let s=0;s<2;s++){
+        pos.push(...atLane(row,x+(s?4.15:-4.15),.035).toArray());uv.push(s,i/24);
+      }
+      let a=2*i;
+      if(i)index.push(a-2,a-1,a,a,a-1,a+1);
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+    geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(index);
+    map.wrapT=T.RepeatWrapping;race.scene.add(new T.Mesh(geo,mat));race.disposables.push(geo);
+  }
 }
 function buildMap(course){
   const points=Array.from({length:240},(_,i)=>course.at(i*course.length/240).p);
@@ -99,6 +151,8 @@ class KartRace {
     this.cam=new T.PerspectiveCamera(56,1,.16,430);
     this.renderer.setClearColor(0x7bd1fd,1);
     this.stats=stats[this.driver];
+    this.expert=this.track>=3;
+    this.icy=false;this.halfWidth=7.24;
     this.cars=Array.from({length:3},(_,i)=>{
       const id=(this.driver+i)%3, kart=this.karts[id];
       this.scene.add(kart.root);
@@ -124,12 +178,14 @@ class KartRace {
     this.setItem('');this.resize();this.render(0);
   }
   addPickups(){
-    const models=prototypes(this.disposables);
+    const models=prototypes(this.disposables,this.track);
+    if(this.track===3)layIce(this);
     const add=(type,d,x)=>{
       const base=group(this.scene),body=models[type].clone();
       base.add(body);
       place(base,this.course.at(d),x);
       if(type!=='pad')shadow(base,type==='cone'?1.9:2.5,1.8);
+      if(type==='rock')body.position.y=1.11;
       this.items.push({type,d,x,base,body,used:-1});
     };
     const line=(d,x,n=3)=>{for(let j=0;j<n;j++)add('star',d+j*7.4,x)};
@@ -137,6 +193,30 @@ class KartRace {
     const L=this.length;
     line(16,0);laneRow(52);
     add('pad',80,this.track?3.3:-3.3);
+    if(this.expert){
+      const zigzag=[
+        [1,-1,1,0,-1,-1,1,0,1,-1],
+        [1,-1,1,0,-1,1,-1,1,0,-1,1],
+        [-1,1,0,-1,1,-1,0,1,1,-1,0,1,-1,1]
+      ][this.track-3];
+      const spacing=(L-128)/zigzag.length;
+      zigzag.forEach((lane,i)=>{
+        const d=106+i*spacing;
+        const side=lane||((i%2)?-1:1);
+        if(i%3===1)laneRow(d+9);
+        else line(d,lane*3.35);
+        if(this.track===4&&i%3!==2){
+          add('rock',d+47,0);
+        }else{
+          add('cone',d+41,-side*3.4);
+          if(this.track===5||i%2===0)add('cone',d+41,0);
+          if(this.track===5&&i%3===1)add('cone',d+66,3.35*side);
+        }
+        if(i%2===0)add('pad',d+73,side*2.81);
+        else line(d+74,-side*2.85,2);
+      });
+      return;
+    }
     const lanes=[
       [0,3.6,-3.6,0,3.6,-3.6],
       [3.6,0,-3.6,0,3.6,-3.6,0],
@@ -200,7 +280,7 @@ class KartRace {
       if(o.used===lap)continue;
       const dz=o.d+lap*this.length-v.d;
       if(abs(dz)>(o.type==='pad'?2.8:1.46))continue;
-      const width=o.type==='pad'?2.53:o.type==='cone'?1.32:this.magnet>0&&o.type==='star'?20:1.8;
+      const width=o.type==='pad'?2.53:o.type==='cone'?1.32:o.type==='rock'?2.02:this.magnet>0&&o.type==='star'?20:1.8;
       if(abs(v.x-o.x)>width)continue;
       if(o.type==='box'&&this.item)continue;
       o.used=lap;
@@ -216,8 +296,9 @@ class KartRace {
       }else if(v.protect>0||v.boost>0){
         this.emit(12,0,1);
       }else if(v.hit<=0){
-        v.hit=.67;v.v*=.55;v.side=sign(v.x-o.x||1)*3;
-        this.charge=0;this.audio.fx('hit');this.emit(12,0,0);this.message('碰到锥桶！',.7);
+        const rock=o.type==='rock';
+        v.hit=rock?.92:.67;v.v*=rock?.40:.55;v.side=sign(v.x-o.x||1)*3;
+        this.charge=0;this.audio.fx('hit');this.emit(12,0,0);this.message(rock?'撞到熔岩滚石！':'碰到锥桶！',.7);
       }
     }
   }
@@ -241,18 +322,28 @@ class KartRace {
       this.charge=0;
     }
     v.slide=lerp(v.slide,drift?turn:0,1-Math.exp(-dt*7));
-    const edge=abs(v.x)>6.32&&v.boost===0&&v.protect===0;
-    const limit=v.boost>0?47:edge?s.top*.61:s.top;
-    const accel=brake?-30:v.boost>0?23:!gas?-7.4:s.accel;
+    const row=this.course.at(v.d),ahead=this.course.at(v.d+4);
+    const grade=this.expert?row.f.y:0;
+    this.halfWidth=this.course.halfWidth(v.d);
+    const local=v.d%this.length;
+    this.icy=this.track===3&&!v.protect&&frostPatches.some(([d,x])=>local>=d&&local<d+48&&abs(v.x-x)<4.15);
+    if(this.track===4){
+      for(const o of this.items)if(o.type==='rock'){
+        o.x=5.15*sin(this.time*1.59+o.d*.31);
+      }
+    }
+    const edge=abs(v.x)>this.halfWidth-.92&&v.boost===0&&v.protect===0;
+    const limit=v.boost>0?47:edge?s.top*.61:s.top-13*grade;
+    const accel=(brake?-30:v.boost>0?23:!gas?-7.4:s.accel)-grade*10;
     if(v.v>limit)v.v=max(limit,v.v-(brake?35:edge?27:12)*dt);
     else v.v=clamp(v.v+accel*dt,0,limit);
-    const row=this.course.at(v.d),ahead=this.course.at(v.d+4);
     const curve=ahead.f.dot(row.r)/4;
-    const force=clamp(curve*v.v*v.v*.128,-4.75,4.75)*s.grip;
-    const sideSpeed=(v.steer*s.steer*(drift?.82:1)*min(1,v.v/14)) - force*(drift?.65:1);
-    v.side=lerp(v.side,sideSpeed,1-Math.exp(-dt*9.8));
+    const cap=this.expert?5.7:4.75;
+    const force=clamp(curve*v.v*v.v*.128,-cap,cap)*s.grip;
+    const sideSpeed=(v.steer*s.steer*(drift?.82:1)*min(1,v.v/14)*(this.icy?.81:1)) - force*(drift?.65:1);
+    v.side=lerp(v.side,sideSpeed,1-Math.exp(-dt*(this.icy?3.25:9.8)));
     v.x+=v.side*dt;
-    if(abs(v.x)>7.23){v.x=sign(v.x)*7.23;v.side=-sign(v.x)*1.8}
+    if(abs(v.x)>this.halfWidth-.01){v.x=sign(v.x)*(this.halfWidth-.01);v.side=-sign(v.x)*1.8}
     v.d+=dt*v.v*clamp(1+curve*v.x,.88,1.13);
     this.interact();
     this.driveCPU(dt);
@@ -270,22 +361,28 @@ class KartRace {
       const a=this.cars[i],s=i===1?-1:1;
       if(a.done)continue;
       const gap=player.d-a.d;
-      const base=[29.8,32.45,34.72][this.track]-(i-1)*1.22;
-      const pace=base+clamp(gap*.041,-2.7,2.35)+sin(a.d*.042+4*i)*1.22;
+      const base=[29.8,32.45,34.72,35.55,36.15,36.9][this.track]-(i-1)*1.22;
+      const slope=this.expert?this.course.at(a.d).f.y:0;
+      const pace=base+clamp(gap*.041,-2.7,2.35)+sin(a.d*.042+4*i)*1.22-13*slope;
       a.boost=max(0,a.boost-dt);
       if(Math.floor((a.d+57*i)/238)>Math.floor((a.d+57*i-a.v*dt)/238))a.boost=1.31;
       const target=pace+(a.boost>0?6.8:0);
       a.v+=clamp(target-a.v,-dt*8,dt*(10.5+i));
       let lane=s*(2.78+1.96*sin(a.d*.031+i)+.43*cos(a.d*.081));
+      const bound=this.course.halfWidth(a.d)-.76;
+      if(this.expert){
+        const hazard=this.items.find(o=>(o.type==='cone'||o.type==='rock')&&o.used!==Math.floor(a.d/this.length)&&o.d-a.d%this.length>0&&o.d-a.d%this.length<30&&abs(lane-o.x)<2);
+        if(hazard)lane=hazard.type==='rock'?s*4.9:-s*2.12;
+      }
       if(abs(gap)<8&&abs(lane-player.x)<2.42)lane=clamp(player.x+(a.x>player.x?2.68:-2.68),-6,6);
       a.side=clamp((lane-a.x)*3.6,-6.2,6.2);
-      a.x+=a.side*dt;a.steer=a.side*.09;a.d+=a.v*dt;
+      a.x=clamp(a.x+a.side*dt,-bound,bound);a.steer=a.side*.09;a.d+=a.v*dt;
       if(abs(player.d-a.d)<2.7&&abs(a.x-player.x)<2.06){
         const dir=sign(a.x-player.x)||s;
-        a.x=clamp(player.x+dir*2.07,-6.48,6.48);
+        a.x=clamp(player.x+dir*2.07,-bound,bound);
         if(!player.protect&&!player.boost){
           player.side-=dir*dt*14;
-          player.x=clamp(a.x-dir*2.06,-7.22,7.22);
+          player.x=clamp(a.x-dir*2.06,.02-this.halfWidth,this.halfWidth-.02);
         }
       }
       if(a.d>=2*this.length){a.done=true;a.kart.root.visible=false}
@@ -352,6 +449,10 @@ class KartRace {
       if(!o.base.visible)continue;
       const lap=Math.round((p.d-o.d)/this.length);
       if(o.used===lap&&o.type!=='pad'){o.base.visible=false;continue}
+      if(o.type==='rock'){
+        place(o.base,this.course.at(o.d),o.x);
+        o.body.rotation.z=o.x/1.1;
+      }
       if(o.type==='star'||o.type==='box'){
         o.body.position.y=1.27+sin(t*3.45+o.d)*.15;
         o.body.rotation.y=t*(o.type==='star'?2.2:1.25)+o.d*.21;
@@ -413,10 +514,13 @@ class KartRace {
     }
     if(!this.announceTime){
       let status='';
-      if(v.protect>0)status='护盾 '+Math.ceil(v.protect)+' 秒';
+      if(this.icy)status='冰面侧滑 · 提前转向';
+      else if(this.track===4&&this.items.some(o=>o.type==='rock'&&o.d-v.d%this.length>3&&o.d-v.d%this.length<46))status='前方滚石';
+      else if(this.track===5&&this.halfWidth>6.4&&this.course.halfWidth(v.d+28)<6.4)status='前方窄桥';
+      else if(v.protect>0)status='护盾 '+Math.ceil(v.protect)+' 秒';
       else if(this.magnet>0)status='磁铁 '+Math.ceil(this.magnet)+' 秒';
       else if(this.charge>=.48)status='松开漂移，加速！';
-      else if(abs(v.x)>6.32&&!v.boost)status='驶回赛道';
+      else if(abs(v.x)>this.halfWidth-.92&&!v.boost)status='驶回赛道';
       put('notice',status);
     }
     this.map($('map'),this.cars);

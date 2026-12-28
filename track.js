@@ -10,7 +10,10 @@ function centerline(level) {
   const path = [
     [[0,0],[0,98],[81,151],[135,124],[150,24],[228,-4],[224,-86],[146,-132],[74,-88],[0,-114]],
     [[0,0],[0,98],[-78,161],[-55,241],[43,255],[94,165],[179,176],[194,95],[112,57],[159,-41],[95,-108],[0,-93]],
-    [[0,0],[0,115],[82,175],[160,124],[207,200],[294,181],[305,69],[221,44],[276,-46],[202,-138],[101,-101],[110,-30],[0,-79]]
+    [[0,0],[0,115],[82,175],[160,124],[207,200],[294,181],[305,69],[221,44],[276,-46],[202,-138],[101,-101],[110,-30],[0,-79]],
+    [[0,0],[0,105],[-80,160],[-18,230],[115,164],[224,224],[270,139],[119,68],[245,-2],[275,-96],[174,-124],[112,-55],[0,-108]],
+    [[0,0],[0,130],[128,225],[207,145],[75,87],[210,12],[305,126],[386,42],[290,-100],[164,-43],[136,-164],[0,-106]],
+    [[0,0],[0,117],[85,166],[116,54],[168,87],[318,-104],[409,-147],[495,-76],[408,-3],[502,83],[440,166],[361,76],[316,116],[168,-101],[82,-48],[0,-112]]
   ][level].map(([x,z])=>Vec(x,0,z));
   const steps=1200;
   function resample(points) {
@@ -27,7 +30,7 @@ function centerline(level) {
   let ps=resample(path);
   const idx=i=>(i+steps)%steps;
   for(let pass=0;pass<4;pass++){
-    const width= [39,33,31][level];
+    const width= [39,33,31,29,25,19][level];
     const sum=Vec();
     for(let j=-width;j<=width;j++)sum.add(ps[idx(j)]);
     ps=ps.map((_,i)=>{
@@ -38,12 +41,24 @@ function centerline(level) {
     ps=resample(ps);
   }
   const horizontal=ps.reduce((n,p,i)=>n+p.distanceTo(ps[idx(i+1)]),0);
-  const scale=[740,850,970][level]/horizontal;
+  const scale=[740,850,970,1110,1250,1460][level]/horizontal;
   const origin=ps[0].clone();
+  // Elevation landmarks are percentages of horizontal lap distance. Easing
+  // through each crest keeps slopes continuous at the seam as well.
+  const heights=[
+    [[0,0],[4,0],[14,12],[29,-11],[41,8],[54,-13],[64,3],[71,-4],[83,13],[94,0],[100,0]],
+    [[0,0],[4,0],[15,17],[33,-17],[43,1],[49,-6],[62,17],[79,-14],[88,3],[96,0],[100,0]],
+    [[0,0],[4,0],[12,15],[28,-17],[41,9],[50,-9],[61,11],[68,2],[77,21],[90,-7],[96,0],[100,0]]
+  ][level-3];
+  function altitude(progress){
+    const index=heights.findIndex(([d])=>d>progress);
+    const [d0,y0]=heights[index-1],[d1,y1]=heights[index];
+    return y0+(y1-y0)*(.5-.5*cos(PI*(progress-d0)/(d1-d0)));
+  }
   ps.forEach((p,i)=>{
     const u=tau*i/steps;
     p.sub(origin).multiplyScalar(scale);
-    p.y=[2.1,3.7,3][level]*(cos(2*u)-1)-1.25*(cos(5*u)-1);
+    p.y=heights?altitude(i*100/steps):[2.1,3.7,3][level]*(cos(2*u)-1)-1.25*(cos(5*u)-1);
   });
   const length=ps.reduce((n,p,i)=>n+p.distanceTo(ps[idx(i+1)]),0);
   ps=resample(ps);
@@ -53,11 +68,24 @@ function centerline(level) {
     const p=ps[i].clone().lerp(ps[j],k), f=fs[i].clone().lerp(fs[j],k).normalize();
     return {p,f,r:Vec(-f.z,0,f.x).normalize(),yaw:Math.atan2(f.x,f.z)};
   }
-  return {at,length};
+  function halfWidth(d){
+    if(level!==5)return 7.24;
+    // The deck narrows gradually for the suspended sections. Physics,
+    // lane markings, kerbs and parapets read the same cross-section.
+    const s=(d%length+length)%length;
+    for(const [lo,hi] of [[303,459],[665,787],[1068,1226],[1322,1417]]){
+      if(s<lo||s>hi)continue;
+      const t=min(1,(s-lo)/31,(hi-s)/31);
+      return 7.24-1.97*t*t*(3-2*t);
+    }
+    return 7.24;
+  }
+  return {at,length,halfWidth};
 }
 
 window.makeCourse=function makeCourse(level){
-  const {at,length}=centerline(level), night=level===2, fall=level===1;
+  const {at,length,halfWidth}=centerline(level), night=level===2, fall=level===1;
+  const expert=level>=3, ice=level===3, lava=level===4, cloud=level===5;
   const scene=new T.Scene(), moving=[], textures=[], resources=new Set();
   let seed=8303+level;
   function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;}
@@ -73,10 +101,10 @@ window.makeCourse=function makeCourse(level){
     colors.forEach((v,i)=>grad.addColorStop(i/(colors.length-1),v));
     return grad;
   }
-  const haze=['#b6efff','#ffd2a2','#765fb1'][level];
-  scene.fog=new T.Fog(haze,night?58:62,night?210:194);
-  scene.add(new T.HemisphereLight(night?0xd6e7ff:0xe9f6ff,night?0x8a72de:fall?0xffb378:0xffd5b0,night?1.55:1.78));
-  const key=new T.DirectionalLight(night?0xffddff:fall?0xffe1ae:0xfff5e4,night?1.68:2.05);
+  const haze=['#b6efff','#ffd2a2','#765fb1','#a8d8ff','#ffad7c','#ffe8d4'][level];
+  scene.fog=new T.Fog(haze,night?58:62,cloud?248:night||ice?210:194);
+  scene.add(new T.HemisphereLight(ice?0xc2edff:night?0xd6e7ff:0xe9f6ff,ice?0x898acc:lava?0xff6133:night?0x8a72de:fall?0xffb378:0xffd5b0,night?1.55:1.78));
+  const key=new T.DirectionalLight(ice?0xd2e1ff:lava?0xffd2a8:night?0xffddff:fall?0xffe1ae:0xfff5e4,night?1.68:2.05);
   key.position.set(-32,50,15);scene.add(key);
   const fill=new T.DirectionalLight(night?0x61f9ff:0xffffff,night?1.32:.55);
   fill.position.set(20,13,-34);scene.add(fill);
@@ -86,28 +114,43 @@ window.makeCourse=function makeCourse(level){
     ctx.fillStyle=gradient(ctx,0,500,[
       ['#1265fa','#1197ff','#48c6ff','#99ebff','#faffff'],
       ['#724fc2','#d87bc1','#ff9988','#ffca84','#fff6c2'],
-      ['#08093e','#171065','#312695','#6a57c8','#f597d7']
+      ['#08093e','#171065','#312695','#6a57c8','#f597d7'],
+      ['#04113a','#06217c','#164ed3','#4488ff','#c3faff'],
+      ['#2a124b','#823159','#dc3945','#ff8144','#fff299'],
+      ['#1983ff','#39a5ff','#54ceff','#aeeaff','#ffe2d9']
     ][level]);ctx.fillRect(0,0,w,h);
     function dot(x,y,r,col,ry=r){
       ctx.beginPath();ctx.ellipse(x,y,r,ry,0,0,tau);ctx.fillStyle=col;ctx.fill();
     }
-    if(night){
+    if(ice){
+      for(let j=0;j<w;j++){
+        const a=j*tau/w;
+        const base=211+55*sin(a*3)+23*cos(a*4)+66*sin(a);
+        const light=ctx.createLinearGradient(0,base-196,0,base+38);
+        light.addColorStop(0,'#37fbfa00');light.addColorStop(.72,'#0dffdabf');
+        light.addColorStop(.85,'#60ffeade');light.addColorStop(1,'#20fcfd00');
+        ctx.fillStyle=light;ctx.globalAlpha=.62+.17*sin(a*100)+rand()*.18;
+        ctx.fillRect(j,base-197,1,237);
+      }
+      ctx.globalAlpha=1;
+    }
+    if(night||ice){
       for(let i=0;i<300;i++){
         const x=rand()*w,y=rand()*460,r=rand()*1.65;
         dot(x,y,r,'#fff');
         if(i%9===0){dot(x,y,1,'#fff',6);dot(x,y,5,'#fff',1);}
       }
     }
-    const sx=570,sy=night?292:fall?367:234;
+    const sx=570,sy=ice?280:night?292:fall||lava?367:234;
     const halo=ctx.createRadialGradient(sx,sy,20,sx,sy,218);
     halo.addColorStop(0,night?'#ffdb87aa':'#fff8c7ee');halo.addColorStop(1,'#fff29a00');
     dot(sx,sy,218,halo);
     if(night){
       ctx.beginPath();ctx.arc(sx,sy,49,-.55,4,false);ctx.bezierCurveTo(sx-43,sy+8,sx+4,sy+35,sx+42,sy-26);ctx.fillStyle='#fff3ad';ctx.fill();
     }else dot(sx,sy,37,'#fffecd');
-    for(let i=0;i<16;i++){
+    for(let i=0;i<(ice?5:16);i++){
       const x=rand()*w, y=202+rand()*250, size=26+rand()*43;
-      const cloud=gradient(ctx,y-size*1.3,y+size*.32,night?['#af9fef4a','#bca1ff1a']:fall?['#fff6d8','#ffc3ad','#f5a598']:['#ffffff','#ffffff','#c9edff']);
+      const cloud=gradient(ctx,y-size*1.3,y+size*.32,lava?['#b93742','#8f3448','#ff8155']:level===5?['#fffbeb','#ffdfcb','#f8bfdc']:night||ice?['#af9fef4a','#bca1ff1a']:fall?['#fff6d8','#ffc3ad','#f5a598']:['#ffffff','#ffffff','#c9edff']);
       const pieces=[[0,0,size*2,.36*size]];
       for(let j=-2;j<=2;j++){const r=(.7+rand()*.5-abs(j)*.19)*size;pieces.push([j*size*.62,-r*.49,r,r*.82]);}
       for(let off=-w;off<=w;off+=w)for(const [dx,dy,r,ry] of pieces)dot(x+dx+off,y+dy,r,cloud,ry);
@@ -119,9 +162,14 @@ window.makeCourse=function makeCourse(level){
         ctx.fillStyle='#ffcbee';ctx.fillRect(x+3,y+3,12,2);
         for(let j=y+8;j<488;j+=8)if(rand()>.42)ctx.fillRect(x+3,j,5,3);
       }
+    }else if(cloud){
+      for(let i=0;i<130;i++){
+        const x=rand()*w,y=460+rand()*52,r=rand()*72+21;
+        for(const offset of [-w,0,w])dot(x+offset,y,2*r,gradient(ctx,y-r,y+r,['#fffbe7','#ffc9cd','#ebbadd']),r);
+      }
     }else{
       for(let j=0;j<3;j++){
-        ctx.fillStyle=fall?['#f0a283','#dc8477','#b56872'][j]:['#8bcedf','#6cb5cc','#49a8b1'][j];
+        ctx.fillStyle=ice?['#c7efff','#819aea','#526ac6'][j]:lava?['#ff956e','#ce6153','#8c4253'][j]:fall?['#f0a283','#dc8477','#b56872'][j]:['#8bcedf','#6cb5cc','#49a8b1'][j];
         ctx.beginPath();ctx.moveTo(0,h);
         for(let i=0;i<=w;i+=4){
           const a=tau*i/w+j;
@@ -153,7 +201,7 @@ window.makeCourse=function makeCourse(level){
   // A flat repeat on the asphalt supplies grain, lane paint, reflected edge
   // colour and soft occlusion. Nearby geometry remains smooth across seams.
   const asphalt=texture(1024,768,(c,w,h)=>{
-    c.fillStyle=['#686e87','#786574','#43436d'][level];c.fillRect(0,0,w,h);
+    c.fillStyle=['#686e87','#786574','#43436d','#5469a2','#554251','#6987ba'][level];c.fillRect(0,0,w,h);
     const tex=c.getImageData(0,0,w,h),data=tex.data;
     for(let i=0;i<data.length;i+=4){
       const x=(i/4)%w;
@@ -162,8 +210,9 @@ window.makeCourse=function makeCourse(level){
     }
     c.putImageData(tex,0,0);
     const g=c.createLinearGradient(0,0,w,0);
-    g.addColorStop(0,night?'#12cbffb8':'#20224766');g.addColorStop(.14,'#0c147300');
-    g.addColorStop(.86,'#0c147300');g.addColorStop(1,night?'#ff68dbc0':'#20224766');
+    const edge=ice?'#92faffad':lava?'#ff4f16ac':cloud?'#ccefff99':'#20224766';
+    g.addColorStop(0,night?'#12cbffb8':edge);g.addColorStop(.14,'#0c147300');
+    g.addColorStop(.86,'#0c147300');g.addColorStop(1,night?'#ff68dbc0':edge);
     c.fillStyle=g;c.fillRect(0,0,w,h);
     c.fillStyle=night?'#a6eeff':'#fffdeb';
     for(const x of [24,w-34])c.fillRect(x,0,10,h);
@@ -173,12 +222,13 @@ window.makeCourse=function makeCourse(level){
   asphalt.wrapT=T.RepeatWrapping;
   const intervals=Math.round(length/2.7)*2, gap=length/intervals;
   const rows=Array.from({length:intervals+1},(_,i)=>at(i*gap));
+  rows.forEach((row,i)=>row.width=halfWidth(gap*i));
   const road=new T.BufferGeometry(),positions=[],uv=[],indices=[];
   function point(row,lane,y=0){
     const v=row.p.clone().addScaledVector(row.r,lane);v.y+=y;return v;
   }
   rows.forEach((row,i)=>{
-    positions.push(...point(row,-7.24).toArray(),...point(row,7.24).toArray());
+    positions.push(...point(row,-row.width).toArray(),...point(row,row.width).toArray());
     uv.push(0,i/intervals*Math.round(length/10.8),1,i/intervals*Math.round(length/10.8));
     const b=i*2;if(i) indices.push(b-2,b-1,b,b,b-1,b+1);
   });
@@ -198,11 +248,29 @@ window.makeCourse=function makeCourse(level){
   for(let i=0;i<intervals;i++){
     const row=rows[i], next=rows[i+1];
     for(const s of [-1,1]){
-      const strip=(x,y,z,w,c,v)=>quad(point(row,s*x,y),point(row,s*z,w),point(next,s*x,y),point(next,s*z,w),c,v);
-      const curb=night?(i%4<2?0x57faff:0xff6cef):(i%4<2?0xff3646:0xfffdf6);
+      const side=(r,x,y)=>point(r,s*(r.width-7.24+x),y);
+      const strip=(x,y,z,w,c,v)=>quad(side(row,x,y),side(row,z,w),side(next,x,y),side(next,z,w),c,v);
+      const curb=night?(i%4<2?0x57faff:0xff6cef):(i%4<2?ice?0x24cdfe:cloud?0x227afa:0xff3646:0xfffdf6);
       strip(7.2,0,7.32,.08,curb);
       strip(7.32,.08,7.98,.08,curb);
       strip(7.98,.08,8.06,-.04,curb,night?0x61369d:0x945457);
+      if(expert){
+        const stone=ice?0xc9f2ff:cloud?0xfff8da:0x85444a;
+        const trim=ice?0x558de2:cloud?0x406cc6:0x472e46;
+        const seam=ice?0x95ffff:cloud?0xffc138:0xff9217;
+        strip(8,-.032,9.3,-.032,stone);
+        strip(9,0,9,.82,trim,stone);strip(9,.82,9.30,.82,seam);
+        strip(9.3,.82,9.3,-.44,stone,trim);
+        if(ice){
+          strip(9.3,-.04,17,-.04,0xe6f8ff,0xa8b8f4);
+          strip(17,-.04,19,-18,0x7fcaff,0x2e579f);
+        }else{
+          strip(9.3,-.44,9.3,-.72,seam);
+          strip(9.3,-.72,8.4,-1.45,stone,trim);
+          quad(side(row,8.4,-1.45),raiseFloor(row),side(next,8.4,-1.45),raiseFloor(next),trim);
+        }
+        continue;
+      }
       const grass=[0xa1da37,0xffad35,0x6251ae][level], shade=[0x6db727,0xd36a22,0x332978][level];
       strip(8,-.035,9.18,-.035,grass,shade);
       strip(9.18,-.035,17,-.065,shade,grass);
@@ -222,8 +290,8 @@ window.makeCourse=function makeCourse(level){
   strips.setAttribute('position',new T.Float32BufferAttribute(verts,3));
   strips.setAttribute('color',new T.Float32BufferAttribute(rgb,3));strips.setIndex(faces);
   mesh(strips,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}));
-  const floor=mesh(new T.PlaneGeometry(1500,1500),new T.MeshBasicMaterial({color:[0x19cfdf,0xbd6841,0x262963][level]}));
-  floor.rotation.x=-PI/2;floor.position.y=fall?-10:night?-12:-5.6;
+  const floor=mesh(new T.PlaneGeometry(1500,1500),new T.MeshBasicMaterial({color:[0x19cfdf,0xbd6841,0x262963,0x469bde,0xff6215,0xe6d2fa][level]}));
+  floor.rotation.x=-PI/2;floor.position.y=expert?-37:fall?-10:night?-12:-5.6;
 
   // Divide static scenery into cells so the renderer can skip turns behind
   // the player. Use one instance batch per shape in each visible cell.
@@ -390,6 +458,32 @@ window.makeCourse=function makeCourse(level){
     root.position.copy(p);moving.push(t=>{root.position.y=p.y+sin(p.x+t*.9)*1.25;root.rotation.y=t*.14;});
   }
 
+  function raiseFloor(row){return point(row,0,-1.45)}
+  if(expert){
+    function clear(p,r){
+      const minDistance2=(7.24+r)**2;
+      return !rows.some(row=>(p.x-row.p.x)**2+(p.z-row.p.z)**2<minDistance2);
+    }
+    const trim=ice?0x5ba1df:lava?0x8b3b38:0xf8f1db;
+    for(let i=0;i<intervals;i+=4){
+      const row=rows[i];
+      for(const s of [-1,1]){
+        const p=point(row,s*(row.width+1.92),.46);
+        stamp('box',p,.50,1.26,.47,trim,row.yaw);
+        stamp('box',raise(p,.63),.56,.18,.55,ice?0xb0ffff:lava?0xffbe32:0xffbd28,row.yaw,true);
+      }
+      if(!ice&&i%20===0){
+        // Omit piers over, or directly adjacent to, a lower bridge.
+        const p=row.p,near=rows.some(q=>q.p.y<p.y-5&&(q.p.x-p.x)**2+(q.p.z-p.z)**2<18*18);
+        if(!near){
+          const h=p.y+37;
+          stamp('taper',raise(p,-h/2),2.65,h,2.65,trim);
+          stamp('box',raise(p,-1.99),14,1.57,4.8,trim,row.yaw);
+        }
+      }
+    }
+    window.decorateExpertCourse({level,T,scene,at,length,rows,gap,point,delta,raise,stamp,stem,ball,Vec,mesh,texture,gradient,geometry,resources,up,moving,rand,pick,clear});
+  }else{
   const villages=fall?[[44,1],[146,-1],[228,1],[312,-1],[450,1],[528,1],[624,-1],[730,-1],[794,1]]:[];
   for(const [d,s] of villages)cottage(at(d),s);
   for(let i=0;i<rows.length-1;i+=4)for(const s of [-1,1]){
@@ -426,10 +520,11 @@ window.makeCourse=function makeCourse(level){
       ball(raise(p,-r*.42-5),r,r*(.64+rand()*.57),r,fall?pick(0xf38422,0xd7612b):pick(0x46bd67,0x55c587));
     }
   }
+  }
   // Arrow signs are attached to the outside of bends, aiming back along the road.
   const arrows=[-1,1].map(s=>texture(256,128,(c,w,h)=>{
-    c.fillStyle=night?'#36336b':fall?'#ffe344':'#fcf8ef';c.fillRect(0,0,w,h);
-    c.fillStyle=night?'#29f3ff':'#fa3646';
+    c.fillStyle=night||ice||lava?'#34315b':fall?'#ffe344':'#fcf8ef';c.fillRect(0,0,w,h);
+    c.fillStyle=night||ice?'#29f3ff':lava?'#ffce28':cloud?'#2753d6':'#fa3646';
     c.translate(w/2,h/2);c.scale(s,1);
     for(const x of [-80,0,80]){
       c.beginPath();c.moveTo(x-40,-53);c.lineTo(x+1,-53);c.lineTo(x+42,0);
@@ -441,7 +536,7 @@ window.makeCourse=function makeCourse(level){
   for(let d=48;d<length-22;d+=18){
     const r=at(d),turn=at(d+12).f.dot(r.r);
     if(abs(turn)<.115)continue;
-    const s=turn>0?1:-1,p=point(r,-s*9.8);
+    const s=turn>0?1:-1,p=point(r,-s*(halfWidth(d)+2.56));
     const yaw=at(d-9).yaw;
     stamp('box',raise(p,1.97),3.8,1.99,.23,night?0xb56fff:0x293e69,yaw);
     stamp('box',raise(p,.72),.26,1.42,.28,0x5d6380,yaw);
@@ -478,7 +573,7 @@ window.makeCourse=function makeCourse(level){
     for(const advance of moving)advance(t,playerDistance);
   }
   function dispose(){for(const r of resources)r.dispose();for(const t of textures)t.dispose();}
-  return {scene,length,at,update,dispose};
+  return {scene,length,at,halfWidth,update,dispose};
 };
 })();
 

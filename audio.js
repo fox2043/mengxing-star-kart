@@ -19,6 +19,52 @@
     [3,4,13,1,11,0,6,7,11,8,5,9,3,12,14,15],
     [10,11,9,8,2,5,14,7,2,3,1,12,10,13,6,15]
   ];
+  // The last three tracks have independent 16-bar scores. Chord voicings
+  // and melody notes are relative to the same tonic, in semitones.
+  const expertScores = [
+    { // 极光冰川 — rising glass bells with a high answering phrase.
+      bpm:148, tonic:62,
+      harmony:[[0,4,7],[-3,0,4],[-7,-3,0],[-5,-1,2],[-8,-5,-1],[-3,0,4],[-10,-7,-3],[-5,-1,2]],
+      lead:[
+        [7,,12,14,16,,14,12], [9,,4,,7,9,12,],
+        [5,9,,12,,9,7,5], [2,,7,11,14,,,],
+        [11,7,,4,7,,11,14], [16,,12,,9,12,16,],
+        [17,14,,9,5,,9,14], [11,,7,,2,,4,7],
+        [12,16,19,,16,14,12,], [16,,12,9,4,,9,12],
+        [17,,16,12,9,5,,9], [11,,14,19,,14,11,],
+        [7,11,14,,16,,14,11], [12,9,,4,9,,12,16],
+        [14,,9,5,2,,5,9], [7,,11,14,19,,14,11]
+      ]
+    },
+    { // 熔岩峡谷 — minor riff, syncopated bass and downhill tom fills.
+      bpm:158, tonic:62,
+      harmony:[[0,3,7],[-4,0,3],[-2,2,5],[-5,-1,2],[0,3,7],[-7,-4,0],[-4,0,3],[-5,-1,2]],
+      lead:[
+        [0,0,7,,3,0,,7], [8,,7,3,0,,3,7],
+        [10,,5,2,5,,10,5], [7,7,11,,7,,2,-1],
+        [0,,3,7,12,,7,3], [5,,8,,12,8,5,],
+        [8,3,,8,12,,10,8], [7,,2,,7,8,7,2],
+        [12,12,7,,15,12,,7], [8,12,15,,12,,8,7],
+        [10,,14,17,14,,10,5], [7,,11,,14,11,7,],
+        [15,,12,7,3,7,12,], [17,12,,8,5,,8,12],
+        [15,,12,8,3,,8,10], [11,,14,11,7,,2,-1]
+      ]
+    },
+    { // 云霄天城 — octave leaps, arpeggios and a final upward fanfare.
+      bpm:166, tonic:63,
+      harmony:[[-7,-3,0],[-5,-1,2],[-8,-5,-1],[-3,0,4],[-7,-3,0],[-5,-1,2],[0,4,7],[0,4,7]],
+      lead:[
+        [5,,9,12,17,,16,12], [14,11,,7,2,,7,11],
+        [4,,7,11,16,,14,11], [12,,9,,4,7,9,12],
+        [17,16,12,,9,,12,17], [19,,14,11,7,,11,14],
+        [16,,12,,7,4,7,12], [19,,16,,12,,,],
+        [9,12,17,,21,,17,12], [19,,14,,11,7,11,14],
+        [16,11,,7,4,,7,11], [12,,16,19,21,,19,16],
+        [17,,12,9,5,9,12,17], [14,11,7,,11,,14,19],
+        [16,,12,,7,12,16,19], [24,,,19,16,,12,7]
+      ]
+    }
+  ];
   const jingles = {
     click:[76,81], select:[72,76,79], count:[74], go:[79,84,91],
     star:[88,95], box:[72,76,79,84], boost:[64,71,76,83],
@@ -68,9 +114,8 @@
     return env.gain;
   }
 
-  function beat(t) {
-    const a = mode === 'menu' ? 0 : track + 1;
-    const tick = 30 / [116,140,134,152][a], pitch = [60,62,60,64][a];
+  function classicBeat(t, a, tick) {
+    const pitch = [60,62,60,64][a];
     const bar = arrangements[a][step >> 3], i = step % 8;
     const chord = chords[bar % 8], note = phrases[bar][i];
     if (i % 2) t += (a === 0 || a === 2 ? .085 : .025) * tick;
@@ -88,6 +133,55 @@
     if (i % 4 === 0 || (a && i === 6)) tone(band, t, 'sine', 132, .115, .2, 45);
     if (i % 4 === 2) hiss(band, 1650, t, .065, .18);
     if (i % 2) hiss(band, 6900, t, .022, .085);
+  }
+
+  function expertBeat(t, score, tick) {
+    const bar = step >> 3, i = step % 8;
+    const {tonic, harmony, lead} = score;
+    const chord = harmony[bar % harmony.length], note = lead[bar][i];
+    const ice = track === 3, lava = track === 4;
+    if (note != null) {
+      const f = hz(tonic + note), held = lead[bar][i + 1] == null;
+      if (ice) {
+        tone(band, t, 'sine', f, .087, tick * 3.4);
+        tone(band, t, 'sine', f * 2.01, .029, tick * 1.65);
+        tone(band, t, 'sine', f * 3.98, .011, tick * .68);
+        if (held) tone(band, t + tick * 1.5, 'sine', f, .018, tick * 2.6);
+      } else {
+        const length = tick * (held ? 2.7 : 1.55);
+        tone(band, t, 'triangle', f, .084, length);
+        if (lava) tone(band, t, 'triangle', f * .5, .039, length * .72);
+        else tone(band, t + .014, 'sine', f * 1.004, .037, length * 1.22);
+      }
+    }
+    if (lava) {
+      if (i !== 2 && i !== 5)
+        tone(band, t, 'triangle', hz(tonic - 12 + chord[i === 3 || i === 7 ? 2 : 0]), .09, tick * 1.5);
+      if (i === 0 || i === 3 || i === 4 || i === 7)
+        tone(band, t, 'sine', 162, .129, .19, 43);
+      if (bar % 4 === 3 && i >= 5)
+        tone(band, t, 'sine', 238 - 36 * (i - 5), .088, .21, 80);
+    } else {
+      if (i % 2 === 0) {
+        tone(band, t, 'triangle', hz(tonic - 12 + chord[i === 2 || i === 6 ? 2 : 0]), .072, tick * 2.35);
+        if (!ice || i % 4 === 0) tone(band, t, 'sine', 148, .11, .18, 45);
+      }
+      const arp = chord[[0,1,2,1,0,2,1,2][i]];
+      tone(band, t, 'sine', hz(tonic + arp), .038, tick * 1.85);
+      if (!ice && i % 4 === 0) {
+        for (const n of chord) tone(band, t, 'triangle', hz(tonic + n), .018, tick * 4.7);
+      }
+    }
+    if (i % 4 === 2) hiss(band, lava ? 1150 : 2050, t, lava ? .088 : .054, .16);
+    if (i % 2) hiss(band, 7000, t, .022, .075);
+  }
+
+  function beat(t) {
+    const a = mode === 'menu' ? 0 : track + 1;
+    const score = expertScores[a - 4];
+    const tick = 30 / (score ? score.bpm : [116,140,134,152][a]);
+    if (score) expertBeat(t, score, tick);
+    else classicBeat(t, a, tick);
     next += tick;
     step = (step + 1) % 128;
   }
@@ -182,7 +276,7 @@
     unlock, engine, fx,
     enable(on) { enabled = !!on; sync(); },
     mode(name, index = 0) {
-      index = Math.max(0, Math.min(2, index | 0));
+      index = Math.max(0, Math.min(arrangements.length - 2 + expertScores.length, index | 0));
       if (name === mode && index === track) return;
       if (mode !== 'pause' && name !== 'pause') step = 0;
       mode = name;

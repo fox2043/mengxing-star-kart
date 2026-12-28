@@ -6,7 +6,15 @@
 <meta name="theme-color" content="#308dec">
 <title>萌星飞车 · Star Kart</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath stroke='%23ff9500' stroke-linejoin='round' stroke-width='3' fill='%23ffdf00' d='M16 2L20 11L30 12L23 19L25 29L16 24L7 29L9 19L2 12L12 11Z'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css">
+<!-- web-only -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
+<meta name="apple-mobile-web-app-title" content="萌星飞车">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<!-- /web-only -->
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <main id="game">
@@ -18,6 +26,9 @@
     <button class="round" id="pause" title="暂停" aria-label="暂停" data-icon="pause" hidden></button>
   </div>
   <section id="home" class="screen">
+    <!-- web-only -->
+    <output id="offline" aria-live="polite" hidden></output>
+    <!-- /web-only -->
     <h1><img src="assets/logo.png" draggable="false" alt="萌星飞车 STAR KART"><i></i><i></i><i></i></h1>
     <div id="actions">
       <button id="play" class="primary" data-icon="play">开始游戏</button>
@@ -63,8 +74,12 @@
 </main>
 <script src="assets/three.min.js"></script>
 <script src="models.js"></script>
-<script src="track.js"></script>
-<script src="audio.js"></script><script src="race.js"></script><script src="game.js"></script>
+<script src="worlds.js?v=2"></script>
+<script src="track.js?v=2"></script>
+<script src="audio.js?v=2"></script><script src="race.js?v=2"></script><script src="game.js?v=2"></script>
+<!-- web-only -->
+<script src="offline.js?v=2"></script>
+<!-- /web-only -->
 </body>
 </html>
 

@@ -23,7 +23,9 @@ const pictures={
 };
 const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5">'+pictures[k]+'</svg>';
 document.querySelectorAll('[data-icon]').forEach(el=>el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon)));
-const drivers=['小狐狸','星星人','英短猫'],traits=['极速型','加速型','操控型'],courses=['海风晴湾','枫糖山谷','星月之城'];
+const drivers=['小狐狸','星星人','英短猫'],traits=['极速型','加速型','操控型'];
+const courses=['海风晴湾','枫糖山谷','星月之城','极光冰川','熔岩峡谷','云霄天城'];
+const courseHints=['简单 · 2 圈','进阶 · 2 圈','挑战 · 2 圈','困难 · 冰面侧滑','专家 · 滚石险弯','大师 · 双层窄桥'];
 let screen='home',popup='',selection=0,driver=0,track=0,renderer,karts,preview,race,now=0,driverPicture;
 let muted=false,records=[],touch=matchMedia('(pointer:coarse)').matches;
 const audio=window.kartAudio;
@@ -44,16 +46,20 @@ $('sound').onclick=()=>{muted=!muted;soundState();save();audio.fx('click')};
 $('full').onclick=async()=>{
   try{
     if(document.fullscreenElement)await document.exitFullscreen();
+    else if(document.webkitFullscreenElement)await document.webkitExitFullscreen();
     else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();
     else document.documentElement.webkitRequestFullscreen();
   }catch{ if(screen==='race')pause();else info('全屏模式','<p>当前浏览器无法开启全屏，可在浏览器菜单中选择全屏。</p>') }
 };
 if(!document.documentElement.requestFullscreen&&!document.documentElement.webkitRequestFullscreen)$('full').hidden=true;
-document.addEventListener('fullscreenchange',()=>{
-  $('full').innerHTML=icon(document.fullscreenElement?'shrink':'full');
-  $('full').title=document.fullscreenElement?'退出全屏':'全屏';
+function updateFullScreen(){
+  const active=document.fullscreenElement||document.webkitFullscreenElement;
+  $('full').innerHTML=icon(active?'shrink':'full');
+  $('full').title=active?'退出全屏':'全屏';
   $('full').setAttribute('aria-label',$('full').title);
-});
+}
+document.addEventListener('fullscreenchange',updateFullScreen);
+document.addEventListener('webkitfullscreenchange',updateFullScreen);
 function show(name){
   held.clear();screen=name;popup='';preview=null;
   $('game').className=name+(touch?' touch':'');
@@ -88,6 +94,7 @@ $('how').onclick=()=>info('玩法说明',
   '<div class="row"><b>使用道具</b><span>E 键或点击道具图标</span></div>'+
   '<div class="row"><b>暂停</b><span>Esc 或 P 键</span></div>'+
   '<p class="note">每关跑完两圈。集齐 5 颗星星或冲上箭头加速带都能提速。彩色箱子里有闪电、护盾和磁铁，避开路上的锥桶！</p>'+
+  '<p class="note">后三关要提早入弯，在冰面轻打方向，避开滚石，通过窄桥时尽量靠近路中央。</p>'+
   '<p class="note">触屏模式会自动加速，按住屏幕上的按钮转向、漂移或刹车。</p>');
 $('records').onclick=()=>info('比赛记录',courses.map((n,i)=>{
   const r=records[i];
@@ -128,8 +135,11 @@ function choose(which){
   $('selectTitle').textContent=cars?'选择车手':'选择赛道';
   $('confirm').innerHTML=(cars?'选择赛道':'出发！')+icon('next');
   $('options').innerHTML=(cars?drivers:courses).map((n,i)=>{
-    const tint=['#ffb994','#ffdf67','#85f2ed'][i],hint=cars?traits[i]:['简单','进阶','挑战'][i]+' · 2 圈';
-    return '<button class="choice" aria-label="'+n+'">'+(cars?'<span class="preview" style="--tint:'+tint+'"><canvas width="480" height="450"></canvas></span>':'<span class="preview track" style="--pos:'+50*i+'%"></span><span class="tag">第 '+(i+1)+' 关</span>')+'<span class="label"><b>'+n+'</b><small>'+hint+'</small></span><span class="tick">'+icon('check')+'</span></button>';
+    const hint=cars?traits[i]:courseHints[i],expert=!cars&&i>=3;
+    const image=cars
+      ?'<span class="preview" style="--tint:'+['#ffb994','#ffdf67','#85f2ed'][i]+'"><canvas width="480" height="450"></canvas></span>'
+      :'<span class="preview track" style="--pos:'+50*(i%3)+'%"></span><span class="tag">第 '+(i+1)+' 关</span>';
+    return '<button class="choice'+(expert?' expert':'')+'" aria-label="'+n+'" aria-description="'+hint+'">'+image+'<span class="label"><b>'+n+'</b><small>'+hint+'</small></span><span class="tick">'+icon('check')+'</span></button>';
   }).join('');
   if(cars)initPreview();
   Array.from($('options').children).forEach((el,i)=>{
@@ -139,8 +149,9 @@ function choose(which){
   pick(cars?driver:track);
 }
 function pick(i){
-  if(preview)drawDriver(selection,0);
-  selection=(i+3)%3;
+  if(preview&&selection<drivers.length)drawDriver(selection,0);
+  const count=$('options').childElementCount;
+  selection=(i+count)%count;
   Array.from($('options').children).forEach((el,j)=>{
     el.classList.toggle('selected',selection===j);el.setAttribute('aria-pressed',selection===j);
   });
@@ -177,7 +188,7 @@ function finish(rank,time,stars){
   audio.mode('finish');audio.fx(rank===1?'win':'finish');resetControls();
   const best=!records[track]||records[track].time>time;
   if(best){records[track]={driver,rank,time};save()}
-  const next=track<2;
+  const next=track<courses.length-1;
   dialog('results',rank===1?'冠军！':'第 '+rank+' 名',
     '<div id="prize"></div><p>'+courses[track]+' · '+drivers[driver]+' · '+stars+' 颗星</p><div class="resultTime">'+fmt(time)+'</div>'+(best?'<span class="best">个人新纪录</span>':'<p>最快用时　'+fmt(records[track].time)+'</p>')+
     '<button class="primary" id="continue">'+(next?'下一关':'返回首页')+icon('next')+'</button><button class="pearl" id="again">再跑一次</button><button class="pearl" id="other">更换车手</button>',false);
@@ -226,8 +237,11 @@ function keyAction(e){
     if(active?.matches('button:focus-visible')&&!active.closest('[hidden]')&&!active.classList.contains('choice'))active.click();
     else $(screen==='home'?'play':'confirm').click();
   }else if(screen!=='home'){
-    if(['ArrowLeft','ArrowUp','KeyA'].includes(key))pick(selection-1);
-    if(['ArrowRight','ArrowDown','KeyD'].includes(key))pick(selection+1);
+    const columns=screen==='courses'?Number(getComputedStyle($('options')).getPropertyValue('--columns')):1;
+    if(['ArrowLeft','KeyA'].includes(key))pick(selection-1);
+    if(['ArrowRight','KeyD'].includes(key))pick(selection+1);
+    if(['ArrowUp','KeyW'].includes(key))pick(selection-columns);
+    if(['ArrowDown','KeyS'].includes(key))pick(selection+columns);
   }
 }
 window.addEventListener('keydown',keyAction);
@@ -243,11 +257,30 @@ window.addEventListener('pointerdown',e=>{
 },{capture:true});
 $('item').onclick=()=>race?.useItem();
 const controlButtons=document.querySelectorAll('#touch button');
-function resetControls(){held.clear();for(const b of controlButtons)b.classList.remove('pressed')}
-for(const b of controlButtons){
-  b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);held.add(b.dataset.key);b.classList.add('pressed')};
-  b.onlostpointercapture=()=>{held.delete(b.dataset.key);b.classList.remove('pressed')};
+const fingers=new Map();
+function resetControls(){
+  fingers.clear();held.clear();
+  for(const b of controlButtons)b.classList.remove('pressed');
 }
+function releaseFinger(e){
+  const b=fingers.get(e.pointerId);
+  if(!b)return;
+  fingers.delete(e.pointerId);
+  if(![...fingers.values()].includes(b)){
+    held.delete(b.dataset.key);b.classList.remove('pressed');
+  }
+}
+for(const b of controlButtons){
+  b.onpointerdown=e=>{
+    e.preventDefault();
+    fingers.set(e.pointerId,b);
+    held.add(b.dataset.key);b.classList.add('pressed');
+    try{b.setPointerCapture(e.pointerId)}catch{}
+  };
+  b.onlostpointercapture=releaseFinger;
+}
+window.addEventListener('pointerup',releaseFinger,true);
+window.addEventListener('pointercancel',releaseFinger,true);
 function frame(t){
   const delta=Math.min(.16,Math.max(0,(t-now)/1000));now=t;
   if(!popup&&preview&&t-preview.last>40){drawDriver(selection,t*.001);preview.last=t}

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#117ddd">
+<title>安装萌星飞车 · iPad 和 Windows</title>
+<link rel="icon" href="./assets/icon-192.png">
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:#0c3668;background:linear-gradient(#187bdf,#79d8ff 65%,#c8f2ff);font:17px/1.7 "PingFang SC","Microsoft YaHei",sans-serif;padding:clamp(12px,4vw,50px) 16px 44px}
+main{margin:auto;width:min(100%,840px)}
+header{border-radius:28px;border:4px solid white;background:#2283dd url("assets/british.png") right 54%/100% auto no-repeat;box-shadow:0 7px #0048a573;aspect-ratio:2.15;display:flex;flex-direction:column;justify-content:center;gap:4%;padding-left:3%;align-items:flex-start}
+header img{width:43%;display:block}
+a{color:#0857c4;font-weight:750;text-underline-offset:4px}
+.action{display:inline-block;border:3px solid white;padding:.48em 1.5em;color:#fff;border-radius:50px;font-weight:900;background:#1268d6;box-shadow:0 4px #0949ae;text-decoration:none}
+header a.action{margin-left:5%;background:linear-gradient(#ffef6a,#ffba06);color:#702d00;box-shadow:0 4px #e96805;font-size:clamp(14px,2.6vw,25px);width:32%;padding:.38em 0;text-align:center}
+article{margin-top:24px;border-radius:24px;padding:clamp(18px,4vw,36px);background:white;box-shadow:0 6px #006bc653}
+h1,h2{margin:0;font-size:clamp(21px,3.5vw,28px);line-height:1.3}
+h1:before,h2:before{content:"";background:#ffbc00;width:.32em;height:1.02em;display:inline-block;border-radius:.2em;vertical-align:-.11em;margin-right:.4em}
+ol{padding-left:1.45em}li{margin:6px 0}li::marker{font-weight:850;color:#1268d6}
+details{background:#eff7ff;padding:13px 18px;border-radius:16px;font-size:16px}
+summary{cursor:pointer;font-weight:800}
+small{font-size:14px;display:block;color:#41638c;margin-top:15px}
+@media(max-width:520px){body{font-size:16px}header{aspect-ratio:1.8}header a.action{border-width:2px}}
+</style>
+</head>
+<body>
+<main>
+<header><img src="./assets/logo.png" alt="萌星飞车"><a class="action" href="./">开始游戏</a></header>
+<article>
+<h1>在 iPad 上安装</h1>
+<ol>
+<li>用 Safari 打开<a href="./">游戏首页</a>，轻点分享按钮。</li>
+<li>选择“添加到主屏幕”。找不到时先轻点“查看更多”。如有“作为网页 App 打开”，请开启它，再轻点“添加”。</li>
+<li>保持联网，从主屏幕打开萌星飞车。等左上角显示<strong>“可离线游玩”</strong>，就可以断网开赛了。</li>
+</ol>
+<p>横放 iPad，赛车会自动加速。左手控制方向，右手按住漂移，蓄力后松开就能加速。清除网站数据后需要重新联网加载。</p>
+<details><summary>另一种方式 · 安装主屏幕图标描述文件</summary>
+<p>已用 Safari 添加过游戏的玩家可以跳过这一步。这个未签名的描述文件只添加一个可移除的网页图标，不包含设备管理、证书或网络设置。它不含游戏资源，首次启动也需要联网。</p>
+<a href="https://github.com/fox2043/mengxing-star-kart/releases/download/v2.0.0/StarKart-iPad.mobileconfig">下载 iPad 描述文件</a>
+<p>在“设置”中轻点“已下载描述文件”，核对内容后轻点“安装”。如设备限制安装描述文件，直接使用上面的 Safari 方法。</p></details>
+</article>
+<article>
+<h2>在 Windows 上安装</h2>
+<p>运行安装程序后，从开始菜单打开“萌星飞车”。游戏已包含全部六关，支持离线游玩。请使用支持 WebGL 的 Edge 或 Chrome。</p>
+<a class="action" href="https://github.com/fox2043/mengxing-star-kart/releases/download/v2.0.0/StarKart-Setup.exe">下载 Windows 安装包</a>
+<small>版本 2.0.0 · 约 13 MB · 安装包未签名。也可以直接<a href="./">在线游玩</a>。</small>
+</article>
+</main>
+</body>
+</html>
